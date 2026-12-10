@@ -125,7 +125,7 @@ def test_chat_closes_with_a_cliffhanger_then_reopens_next_plate(
     assert say(client, key, "Hello!")["chat"]["messages_left"] == 2
     assert say(client, key, "I get interview tomorrow")["chat"]["messages_left"] == 1
     last = say(client, key, "I have to go")
-    assert "Come back for your next plate" in last["reply"]
+    assert "come back for your next plate" in last["reply"].lower()
     assert last["chat"]["open"] is False
     assert last["chat"]["memory"]["follow_up"] == "How did the interview go?"
 

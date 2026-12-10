@@ -60,9 +60,14 @@ def _call_llm(messages: list, *, workspace_id: int | None) -> str:
 # --- Chat -------------------------------------------------------------------
 
 
+def _has_price(m: dict) -> bool:
+    """A menu item's price may be missing or None when the vendor hasn't set one."""
+    return m.get("price") is not None
+
+
 def _menu_text(character: Character) -> str:
     return "\n".join(
-        f"- {m['item']}: ₦{m['price']:,}" if m.get('price') else f"- {m['item']}: price not set (the vendor can tell them)"
+        f"- {m['item']}: ₦{m['price']:,}" if _has_price(m) else f"- {m['item']}: price not set (the vendor can tell them)"
         for m in character.menu
     ) or "- (menu not set)"
 
@@ -143,12 +148,16 @@ def quick_answer(message: str, character: Character, ctx: ChatContext) -> str:
     text = message.lower()
     if "special" in text:
         if ctx.special:
+            if ctx.closing:
+                return f"Today's special na {ctx.special}! E sweet die."
             return f"Today's special na {ctx.special}! E sweet die. You go try am?"
         return "No special today, but everything on the menu dey sweet! Wetin you feel like?"
     if wants_recommendation(text) and character.menu:
         if ctx.special:
             return f"Try today's special: {ctx.special}! You go thank me later. 😋"
         pick = character.menu[(ctx.seed + today_in_nigeria().toordinal()) % len(character.menu)]
+        if not _has_price(pick):
+            return f"Today I go say {pick['item']} — the vendor fit tell you the price. E go sweet you well well! 😋"
         return f"Today I go say {pick['item']} (₦{pick['price']:,}). E go sweet you well well! 😋"
     # Pick the menu item sharing the most words with the question.
     best, best_hits = None, 0
@@ -158,10 +167,16 @@ def quick_answer(message: str, character: Character, ctx: ChatContext) -> str:
         if hits > best_hits:
             best, best_hits = m, hits
     if best is not None:
+        if not _has_price(best):
+            return f"{best['item']} dey, and the vendor fit tell you the price. E sweet well well!"
         return f"{best['item']} na ₦{best['price']:,}. E sweet well well!"
     if any(w in text for w in ("price", "cost", "how much", "menu")):
-        cheapest = sorted(character.menu, key=lambda m: m["price"])[:3]
-        items = ", ".join(f"{m['item']} ₦{m['price']:,}" for m in cheapest)
+        # Priced items first, cheapest first; unpriced items after them.
+        cheapest = sorted(character.menu, key=lambda m: (not _has_price(m), m.get("price") or 0))[:3]
+        items = ", ".join(
+            f"{m['item']} ₦{m['price']:,}" if _has_price(m) else f"{m['item']} (ask the vendor for the price)"
+            for m in cheapest
+        )
         return f"Today we get: {items}. Wetin you go like?" if items else "Ask the vendor for today's menu!"
     if "jara" in text or "free" in text:
         return f"Every visit counts one plate. Plate {ctx.total} earns you jara, a free extra portion!"
@@ -171,7 +186,7 @@ def quick_answer(message: str, character: Character, ctx: ChatContext) -> str:
 def closing_line(ctx: ChatContext) -> str:
     """The no-AI cliffhanger for the last message of a visit's chat."""
     name = f", {ctx.customer_name}" if ctx.customer_name else ""
-    return f"Ehen! My pot don boil{name}, make I run small 😄 Come back for your next plate and we go continue our gist!"
+    return f"Ehen, my pot don boil{name}, make I run small 😄 — come back for your next plate and we go continue our gist!"
 
 
 def chat_reply(
